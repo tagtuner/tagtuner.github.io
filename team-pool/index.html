@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Team Pool — Random Draw</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --line: #2c3847;
+      --text: #e8eef4;
+      --muted: #8b9aab;
+      --accent: #3d9cf0;
+      --ok: #3ecf8e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 1.5rem;
+    }
+    h1 {
+      font-size: 1.35rem;
+      font-weight: 650;
+      margin: 0 0 0.35rem;
+    }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.25rem; }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      margin-bottom: 1.25rem;
+    }
+    input[type="search"], select {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 0.55rem 0.75rem;
+      border-radius: 6px;
+      min-width: 200px;
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #061018;
+      border: 0;
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      font-weight: 650;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    button.ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+    button:hover { filter: brightness(1.08); }
+    .answer {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--ok);
+      padding: 0.85rem 1rem;
+      border-radius: 6px;
+      margin-bottom: 1.25rem;
+      min-height: 3rem;
+      font-size: 1.05rem;
+    }
+    .answer.empty { color: var(--muted); border-left-color: var(--line); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 0.45rem;
+    }
+    .row {
+      display: flex;
+      gap: 0.65rem;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 0.45rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.92rem;
+    }
+    .row.hit {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 1px var(--ok);
+    }
+    .num {
+      width: 2rem;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .ordinal { color: var(--muted); font-size: 0.8rem; width: 2.4rem; }
+  </style>
+</head>
+<body>
+  <h1>Auto pooling — 32 teams</h1>
+  <p class="sub">Every shuffle creates a new random order. Ask for a team → get its number.</p>
+
+  <div class="bar">
+    <select id="teamSelect" aria-label="Select team"></select>
+    <button type="button" id="askBtn">What number?</button>
+    <button type="button" class="ghost" id="shuffleBtn">Shuffle again</button>
+    <input type="search" id="teamSearch" placeholder="Or type a team: Orient…" autocomplete="off" />
+  </div>
+
+  <div class="answer empty" id="answer">Select or type a team, or shuffle first.</div>
+
+  <div class="grid" id="board"></div>
+
+  <script>
+    const TEAMS = [
+      "Orient", "Ebrahim", "ICC", "Crown", "Falcon", "Shark", "Titan", "Nova",
+      "Phoenix", "Comet", "Thunder", "Viper", "Atlas", "Orion", "Blaze", "Storm",
+      "Raptor", "Cobalt", "Nexus", "Pulse", "Horizon", "Apex", "Drift", "Quantum",
+      "Summit", "Cipher", "Vortex", "Eclipse", "Helix", "Mirage", "Cascade", "Zenith"
+    ];
+
+    let order = [];
+
+    function ordinal(n) {
+      const s = ["th", "st", "nd", "rd"];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function fillSelect() {
+      const sel = document.getElementById("teamSelect");
+      sel.innerHTML = TEAMS.map((t) => `<option value="${t}">${t}</option>`).join("");
+      sel.value = "Orient";
+    }
+
+    function render(highlight) {
+      const board = document.getElementById("board");
+      board.innerHTML = order
+        .map((name, i) => {
+          const n = i + 1;
+          const hit = highlight && name.toLowerCase() === highlight.toLowerCase();
+          return `<div class="row${hit ? " hit" : ""}" data-team="${name}">
+            <span class="num">${n}</span>
+            <span class="ordinal">${ordinal(n)}</span>
+            <span>${name}</span>
+          </div>`;
+        })
+        .join("");
+    }
+
+    function ask(name) {
+      const team = (name || "").trim();
+      const answer = document.getElementById("answer");
+      if (!team) {
+        answer.className = "answer empty";
+        answer.textContent = "Select or type a team name.";
+        render(null);
+        return;
+      }
+      const idx = order.findIndex((t) => t.toLowerCase() === team.toLowerCase());
+      if (idx < 0) {
+        answer.className = "answer empty";
+        answer.textContent = `"${team}" was not found in the pool.`;
+        render(null);
+        return;
+      }
+      const n = idx + 1;
+      answer.className = "answer";
+      answer.innerHTML = `<strong>${order[idx]}</strong> is currently <strong>${ordinal(n)}</strong>.`;
+      render(order[idx]);
+      const el = board.querySelector(".hit");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function reshuffle() {
+      order = shuffle(TEAMS);
+      document.getElementById("answer").className = "answer empty";
+      document.getElementById("answer").textContent =
+        "New random pool ready — ask for a team.";
+      render(null);
+    }
+
+    document.getElementById("shuffleBtn").addEventListener("click", reshuffle);
+    document.getElementById("askBtn").addEventListener("click", () => {
+      const typed = document.getElementById("teamSearch").value;
+      ask(typed || document.getElementById("teamSelect").value);
+    });
+    document.getElementById("teamSearch").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") ask(e.target.value);
+    });
+    document.getElementById("teamSelect").addEventListener("change", (e) => {
+      document.getElementById("teamSearch").value = e.target.value;
+    });
+
+    fillSelect();
+    reshuffle();
+  </script>
+</body>
+</html>
